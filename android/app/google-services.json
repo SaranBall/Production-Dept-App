@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "994334303441",
+    "project_id": "rmp-production-project",
+    "storage_bucket": "rmp-production-project.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:994334303441:android:d11147dc09dc3fdb7951f0",
+        "android_client_info": {
+          "package_name": "com.example.pdproject01"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDUxNzNiivkvvAkM6yZ4qjyy_sAbios8Kg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:994334303441:android:ab41abab00a2c9d57951f0",
+        "android_client_info": {
+          "package_name": "com.example.rmp_production"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDUxNzNiivkvvAkM6yZ4qjyy_sAbios8Kg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
