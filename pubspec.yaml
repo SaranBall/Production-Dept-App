@@ -35,7 +35,9 @@ dependencies:
   firebase_core: ^3.0.0      # สำหรับเริ่มต้นระบบ Firebase
   cloud_firestore: ^5.0.0
   firebase_auth: ^5.0.0     # สำหรับระบบล็อกอินพนักงาน (ถ้าพร้อมใช้)
-
+  google_mlkit_text_recognition: ^0.16.0
+  camera: ^0.11.0+1
+  audioplayers: ^6.8.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

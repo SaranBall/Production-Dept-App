@@ -1,6 +1,6 @@
 // lib/views/sideview/printing_ui.dart
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart'; // 👈 นำเข้าเพื่อเชื่อมต่อ Firestore
+import 'package:cloud_firestore/cloud_firestore.dart'; 
 import '../../models/product_model.dart';
 import 'printscan_ui.dart';
 
@@ -26,8 +26,9 @@ class _PrintingUIState extends State<PrintingUI> {
 
   Future<void> _fetchProductsFromFirestore() async {
     try {
+      // 👈 1. เปลี่ยนชื่อคอลเลกชันจาก 'products' เป็น 'production_jobs' ให้ตรงกับตัวอัปโหลด
       QuerySnapshot snapshot = await FirebaseFirestore.instance
-          .collection('products')
+          .collection('production_jobs')
           .get();
 
       List<ProductModel> loadedProducts = snapshot.docs.map((doc) {
@@ -100,7 +101,7 @@ class _PrintingUIState extends State<PrintingUI> {
                                   onPressed: () {
                                     textEditingController.clear();
                                     setState(() {
-                                      _selectedProduct = null; // ย้อนกลับคืนสู่ Stage 1
+                                      _selectedProduct = null; 
                                     });
                                   },
                                 )
@@ -117,7 +118,7 @@ class _PrintingUIState extends State<PrintingUI> {
                     },
                     onSelected: (ProductModel selection) {
                       setState(() {
-                        _selectedProduct = selection; // สลับเข้าสู่ Stage 2
+                        _selectedProduct = selection; 
                       });
                     },
                   ),
@@ -149,7 +150,8 @@ class _PrintingUIState extends State<PrintingUI> {
                             _buildInfoRow('Customer:', _selectedProduct!.customer),
                             _buildInfoRow('Product Name:', _selectedProduct!.productName),
                             _buildInfoRow('Number of colors:', '${_selectedProduct!.numberOfColors} สี'),
-                            _buildInfoRow('จำนวนบล็อกทั้งหมดที่ต้องสแกน:', '${_selectedProduct!.targetScan.length} บล็อกพิมพ์'),
+                            // 👈 2. เปลี่ยนจุดดึงข้อมูลความยาวของบล็อกเป็น _selectedProduct!.molds.length แทน
+                            _buildInfoRow('จำนวนบล็อกทั้งหมดที่ต้องสแกน:', '${_selectedProduct!.molds.length} บล็อกพิมพ์'),
                           ],
                         ),
                       ),

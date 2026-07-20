@@ -5,6 +5,20 @@ allprojects {
     }
 }
 
+// แก้ปัญหา package เก่าอย่าง flutter_beep ที่ยังเรียกใช้ jcenter()
+subprojects {
+    buildscript {
+        repositories {
+            google()
+            mavenCentral()
+        }
+    }
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
 val newBuildDir: Directory =
     rootProject.layout.buildDirectory
         .dir("../../build")
