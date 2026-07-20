@@ -28,7 +28,9 @@ class ProductModel {
   final String customer;
   final String productName;
   final int numberOfColors;
-  final List<MoldItem> molds; // 👈 เปลี่ยนจากแบบ List<String> มาเป็น List ของ Object MoldItem
+  final List<MoldItem> molds;
+  final String cylinderCode;
+  final String targetScan;
 
   ProductModel({
     required this.productCode,
@@ -36,21 +38,26 @@ class ProductModel {
     required this.productName,
     required this.numberOfColors,
     required this.molds,
+    required this.cylinderCode,
+    required this.targetScan,
   });
 
   factory ProductModel.fromFirestore(DocumentSnapshot doc) {
-    Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
+    Map<String, dynamic> data = doc.data() as Map<String, dynamic>? ?? {};
     
     // แปลงข้อมูลอาร์เรย์ molds ใน Firestore
     var moldsList = data['molds'] as List<dynamic>? ?? [];
-    List<MoldItem> parsedMolds = moldsList.map((m) => MoldItem.fromMap(m)).toList();
+    List<MoldItem> parsedMolds = moldsList.map((m) => MoldItem.fromMap(m as Map<String, dynamic>)).toList();
 
     return ProductModel(
-      productCode: doc.id, // ใช้ Document ID เป็น Product Code เลยตามที่เราเขียนโครงสร้างไว้
-      customer: data['customer'] ?? '',
-      productName: data['product_name'] ?? '',
-      numberOfColors: data['total_colors'] ?? 0,
+      // ดึง Document ID หรือถ้าไม่มีให้ดึงจาก Key ใน Field (รองรับทั้งพิมพ์เล็ก/ใหญ่)
+      productCode: doc.id.isNotEmpty ? doc.id : (data['ProductCode'] ?? data['productCode'] ?? ''),
+      customer: data['Customer'] ?? data['customer'] ?? '',
+      productName: data['ProductName'] ?? data['product_name'] ?? data['productName'] ?? '',
+      numberOfColors: data['Numberofcolor'] ?? data['total_colors'] ?? data['numberOfColors'] ?? 0,
       molds: parsedMolds,
+      cylinderCode: data['CylinderCode'] ?? data['cylinderCode'] ?? '',
+      targetScan: data['Target_Scan'] ?? data['targetScan'] ?? '',
     );
   }
 }
