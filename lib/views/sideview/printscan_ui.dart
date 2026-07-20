@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart'; // 👈 ใช้ HapticFeedback และ SystemSound จากที่นี่
+import 'package:flutter/services.dart';
 import 'package:camera/camera.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -9,8 +9,15 @@ import '../../models/product_model.dart';
 
 class PrintScanUI extends StatefulWidget {
   final ProductModel product;
+  final String userId;   // รับ User ID ของผู้ใช้งาน
+  final String userName; // รับ ชื่อ-นามสกุล ของผู้ใช้งาน
 
-  const PrintScanUI({super.key, required this.product});
+  const PrintScanUI({
+    super.key,
+    required this.product,
+    required this.userId,
+    required this.userName,
+  });
 
   @override
   State<PrintScanUI> createState() => _PrintScanUIState();
@@ -31,12 +38,12 @@ class _PrintScanUIState extends State<PrintScanUI> {
   @override
   void initState() {
     super.initState();
-    // ดึงข้อมูลรหัสแม่พิมพ์และสถานะตั้งต้นจาก widget.product.molds
+    // ดึงข้อมูลรหัสแม่พิมพ์และตั้งค่าเริ่มต้น
     _moldList = widget.product.molds
         .map((m) => MoldStatusItem(
               code: m.code,
-              isScanned: m.status == 'scanned',
-              scannedAt: m.scannedAt,
+              isScanned: false, // ตั้งเป็น false เพื่อเริ่มสแกนใหม่ในรอบนี้
+              scannedAt: null,
             ))
         .toList();
     _initializeCamera();
@@ -47,7 +54,6 @@ class _PrintScanUIState extends State<PrintScanUI> {
     final cameras = await availableCameras();
     if (cameras.isEmpty) return;
 
-    // เลือกใช้กล้องหลังตัวแรก
     final backCamera = cameras.firstWhere(
       (cam) => cam.lensDirection == CameraLensDirection.back,
       orElse: () => cameras.first,
@@ -68,7 +74,6 @@ class _PrintScanUIState extends State<PrintScanUI> {
         _isCameraInitialized = true;
       });
 
-      // เริ่มต้นดึง Frame ภาพวิดีโอสดส่งเข้า AI OCR
       _cameraController!.startImageStream((CameraImage image) {
         if (_isProcessingFrame) return;
         _processCameraImage(image, backCamera);
@@ -87,20 +92,16 @@ class _PrintScanUIState extends State<PrintScanUI> {
       if (inputImage == null) return;
 
       final RecognizedText recognizedText = await _textRecognizer.processImage(inputImage);
-
-      // แปลงตัวอักษรทั้งหมดที่กล้องเห็นให้เป็นตัวพิมพ์ใหญ่ และลบช่องว่างออก
       final String scannedRawText = recognizedText.text.replaceAll(RegExp(r'\s+'), '').toUpperCase();
 
       if (scannedRawText.isNotEmpty) {
-        // วนลูปเทียบกับรายการแม่พิมพ์ที่ยังสแกนไม่ผ่าน
         for (var item in _moldList) {
           if (!item.isScanned) {
             final cleanedTarget = item.code.replaceAll(RegExp(r'\s+'), '').toUpperCase();
 
-            // ใช้หลักการ Containment Match: ถ้าข้อความที่กล้องเห็น มีรหัสแม่พิมพ์ซ่อนอยู่
             if (scannedRawText.contains(cleanedTarget)) {
               _onMoldMatchSuccess(item);
-              break; // สแกนเจอ 1 ตัวใน Frame นี้แล้วใหอกลูป
+              break;
             }
           }
         }
@@ -108,23 +109,20 @@ class _PrintScanUIState extends State<PrintScanUI> {
     } catch (e) {
       debugPrint("OCR Processing error: $e");
     } finally {
-      // หน่วงเวลาเล็กน้อยก่อนประมวลผล Frame ถัดไป
       await Future.delayed(const Duration(milliseconds: 300));
       _isProcessingFrame = false;
     }
   }
 
-  // 3. เมื่อสแกนตรงสำเร็จ: ทำ Feedback สั่น (Haptic) + เสียงคลิกตอบรับ 🟢
+  // 3. เมื่อสแกนตรงสำเร็จ
   void _onMoldMatchSuccess(MoldStatusItem item) async {
     setState(() {
       item.isScanned = true;
       item.scannedAt = DateTime.now();
+      item.scannedBy = widget.userName; // บันทึกชื่อผู้สแกน
     });
 
-    // 🔊 เล่นเสียงคลิกตอบรับจากระบบ
     SystemSound.play(SystemSoundType.click);
-
-    // 📳 สั่นตอบรับผ่าน Native Haptic Feedback (ไม่ใช้แพ็กเกจภายนอก)
     HapticFeedback.vibrate();
   }
 
@@ -143,6 +141,13 @@ class _PrintScanUIState extends State<PrintScanUI> {
       });
     } catch (e) {
       debugPrint("Flash toggle error: $e");
+    }
+  }
+
+  // หยุด Stream กล้องอย่างปลอดภัย
+  Future<void> _stopCameraStream() async {
+    if (_cameraController != null && _cameraController!.value.isStreamingImages) {
+      await _cameraController!.stopImageStream();
     }
   }
 
@@ -200,27 +205,63 @@ class _PrintScanUIState extends State<PrintScanUI> {
     });
 
     try {
+      final String productCode = widget.product.productCode;
+
+      // อ้างอิงไปที่ Sub-collection "runs" ภายใต้ Job นั้นๆ
+      final runsCollection = FirebaseFirestore.instance
+          .collection('production_jobs')
+          .doc(productCode)
+          .collection('runs');
+
+      // ตรวจสอบจำนวน Run ที่เคยมี เพื่อรัน Run Number ถัดไป
+      final existingRuns = await runsCollection.get();
+      int nextRunNumber = existingRuns.docs.length + 1;
+
+      // เตรียมข้อมูลบล็อกแม่พิมพ์ที่สแกนในรอบนี้
       final List<Map<String, dynamic>> moldsData = _moldList.map((item) => {
         'code': item.code,
         'status': item.isScanned ? 'scanned' : 'pending',
         'scanned_at': item.scannedAt != null ? Timestamp.fromDate(item.scannedAt!) : null,
+        'scanned_by': item.scannedBy ?? widget.userName,
       }).toList();
 
+      // บันทึก Document ลงใน Sub-collection "runs" (พร้อมเพิ่ม Field ที่ต้องใช้ใน History)
+      await runsCollection.add({
+        'productCode': widget.product.productCode,   // 👈 เพิ่มเพื่อให้ HistoryUI ดึงไปแสดงและกรองได้
+        'productName': widget.product.productName,   // 👈 เพิ่ม
+        'customer': widget.product.customer,         // 👈 เพิ่ม
+        'run_number': nextRunNumber,
+        'operator_id': widget.userId,
+        'operator_name': widget.userName,
+        'status': 'scanned_ready',
+        'scanned_molds': moldsData,
+        'started_at': FieldValue.serverTimestamp(),
+        'updated_at': FieldValue.serverTimestamp(),  // 👈 เพิ่มเพื่อให้เรียงตาม updated_at ใน History ได้
+      });
+
+      // อัปเดตข้อมูลสรุปล่าสุดกลับไปที่ Master Document (production_jobs)
       await FirebaseFirestore.instance
           .collection('production_jobs')
-          .doc(widget.product.productCode)
+          .doc(productCode)
           .set({
-            'productCode': widget.product.productCode,
-            'productName': widget.product.productName,
-            'customer': widget.product.customer,
-            'molds': moldsData,
-            'updated_at': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
+        'productCode': widget.product.productCode,
+        'productName': widget.product.productName,
+        'customer': widget.product.customer,
+        'latest_run': nextRunNumber,
+        'last_updated_by': widget.userName,
+        'updated_at': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      // หยุด Stream กล้องก่อนเปลี่ยนหน้า
+      await _stopCameraStream();
 
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('บันทึกข้อมูลการสแกนเริ่มงานพิมพ์สำเร็จ!'), backgroundColor: Colors.green),
+        SnackBar(
+          content: Text('บันทึกการสแกนสำหรับ รอบที่ $nextRunNumber สำเร็จ!'),
+          backgroundColor: Colors.green,
+        ),
       );
 
       Navigator.pop(context);
@@ -235,6 +276,7 @@ class _PrintScanUIState extends State<PrintScanUI> {
 
   @override
   void dispose() {
+    _stopCameraStream();
     _cameraController?.dispose();
     _textRecognizer.close();
     super.dispose();
@@ -370,7 +412,7 @@ class _PrintScanUIState extends State<PrintScanUI> {
                           ),
                         ),
                         subtitle: item.isScanned && item.scannedAt != null
-                            ? Text('สแกนผ่าน: ${item.scannedAt!.hour.toString().padLeft(2, '0')}:${item.scannedAt!.minute.toString().padLeft(2, '0')} น.',
+                            ? Text('สแกนโดย: ${item.scannedBy ?? widget.userName} (${item.scannedAt!.hour.toString().padLeft(2, '0')}:${item.scannedAt!.minute.toString().padLeft(2, '0')} น.)',
                                 style: TextStyle(color: Colors.green.shade700, fontSize: 11))
                             : const Text('รอสแกนตรวจสอบ...', style: TextStyle(color: Colors.grey, fontSize: 11)),
                         trailing: Icon(
@@ -456,14 +498,16 @@ class _PrintScanUIState extends State<PrintScanUI> {
           const SizedBox(height: 2),
           Text('ชื่อสินค้า: ${widget.product.productName}', style: const TextStyle(fontSize: 12, color: Colors.black87)),
           Text('ลูกค้า: ${widget.product.customer}', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+          Text('ผู้ปฏิบัติงาน: ${widget.userName}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Colors.blue.shade800)),
         ],
       ),
     );
   }
 
+  // ปรับการดึง Bytes รวมจากทุก Plane ให้รองรับ Android (YUV420)
   InputImage? _inputImageFromCameraImage(CameraImage image, CameraDescription camera) {
     final sensorOrientation = camera.sensorOrientation;
-    
+
     InputImageRotation? rotation = InputImageRotationValue.fromRawValue(sensorOrientation);
     if (rotation == null) return null;
 
@@ -471,15 +515,20 @@ class _PrintScanUIState extends State<PrintScanUI> {
     if (format == null) return null;
 
     if (image.planes.isEmpty) return null;
-    final plane = image.planes.first;
+
+    final WriteBuffer allBytes = WriteBuffer();
+    for (final Plane plane in image.planes) {
+      allBytes.putUint8List(plane.bytes);
+    }
+    final bytes = allBytes.done().buffer.asUint8List();
 
     return InputImage.fromBytes(
-      bytes: plane.bytes,
+      bytes: bytes,
       metadata: InputImageMetadata(
         size: Size(image.width.toDouble(), image.height.toDouble()),
         rotation: rotation,
         format: format,
-        bytesPerRow: plane.bytesPerRow,
+        bytesPerRow: image.planes.first.bytesPerRow,
       ),
     );
   }
@@ -489,10 +538,12 @@ class MoldStatusItem {
   final String code;
   bool isScanned;
   DateTime? scannedAt;
+  String? scannedBy;
 
   MoldStatusItem({
     required this.code,
     this.isScanned = false,
     this.scannedAt,
+    this.scannedBy,
   });
 }

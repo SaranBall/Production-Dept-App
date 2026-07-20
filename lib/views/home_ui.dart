@@ -83,9 +83,9 @@ class _HomeUIState extends State<HomeUI> {
                   style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black87),
                 ),
                 onTap: () {
-                  Navigator.of(context).pop(); // ปิด Drawer ก่อนวาร์ป
+                  Navigator.of(context).pop(); // ปิด Drawer ก่อนเปิดหน้าใหม่
                   Navigator.of(context).push(
-                    MaterialPageRoute(builder: (context) => const HistoryUI()), // 👈 วาร์ปไปหน้า History
+                    MaterialPageRoute(builder: (context) => const HistoryUI()),
                   );
                 },
               ),
@@ -126,7 +126,12 @@ class _HomeUIState extends State<HomeUI> {
               onTap: () {
                 if (item['title'] == 'Printing') {
                   Navigator.of(context).push(
-                    MaterialPageRoute(builder: (context) => const PrintingUI()),
+                    MaterialPageRoute(
+                      builder: (context) => PrintingUI(
+                        userId: widget.userId,     // 👈 ส่งค่า userId ต่อไปที่ PrintingUI
+                        userName: widget.userName, // 👈 ส่งค่า userName ต่อไปที่ PrintingUI
+                      ),
+                    ),
                   );
                 } else {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -144,7 +149,7 @@ class _HomeUIState extends State<HomeUI> {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: item['color'].withOpacity(0.1),
+                        color: (item['color'] as Color).withValues(alpha: 0.1),
                         shape: BoxShape.circle,
                       ),
                       child: Icon(item['icon'], size: 40, color: item['color']),

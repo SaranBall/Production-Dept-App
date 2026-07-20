@@ -1,11 +1,18 @@
 // lib/views/sideview/printing_ui.dart
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart'; 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../models/product_model.dart';
 import 'printscan_ui.dart';
 
 class PrintingUI extends StatefulWidget {
-  const PrintingUI({super.key});
+  final String userId;
+  final String userName;
+
+  const PrintingUI({
+    super.key,
+    required this.userId,
+    required this.userName,
+  });
 
   @override
   State<PrintingUI> createState() => _PrintingUIState();
@@ -26,7 +33,7 @@ class _PrintingUIState extends State<PrintingUI> {
 
   Future<void> _fetchProductsFromFirestore() async {
     try {
-      // 👈 1. เปลี่ยนชื่อคอลเลกชันจาก 'products' เป็น 'production_jobs' ให้ตรงกับตัวอัปโหลด
+      // 1. ดึงข้อมูลจากคอลเลกชัน 'production_jobs'
       QuerySnapshot snapshot = await FirebaseFirestore.instance
           .collection('production_jobs')
           .get();
@@ -62,9 +69,7 @@ class _PrintingUIState extends State<PrintingUI> {
         ),
       ),
       body: _isLoadingProducts
-          ? const Center(
-              child: CircularProgressIndicator(),
-            )
+          ? const Center(child: CircularProgressIndicator())
           : Padding(
               padding: const EdgeInsets.all(16.0),
               child: Column(
@@ -72,7 +77,11 @@ class _PrintingUIState extends State<PrintingUI> {
                 children: [
                   const Text(
                     'ค้นหารหัสสินค้า (Product Code)',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87),
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
                   ),
                   const SizedBox(height: 8),
 
@@ -82,43 +91,53 @@ class _PrintingUIState extends State<PrintingUI> {
                         return const Iterable<ProductModel>.empty();
                       }
                       return _allProducts.where((ProductModel option) {
-                        return option.productCode
-                            .toLowerCase()
-                            .contains(textEditingValue.text.toLowerCase());
+                        return option.productCode.toLowerCase().contains(
+                              textEditingValue.text.toLowerCase(),
+                            );
                       });
                     },
-                    displayStringForOption: (ProductModel option) => option.productCode,
-                    fieldViewBuilder: (context, textEditingController, focusNode, onFieldSubmitted) {
-                      return TextField(
-                        controller: textEditingController,
-                        focusNode: focusNode,
-                        decoration: InputDecoration(
-                          hintText: 'พิมพ์รหัสสินค้า...',
-                          prefixIcon: const Icon(Icons.search),
-                          suffixIcon: textEditingController.text.isNotEmpty
-                              ? IconButton(
-                                  icon: const Icon(Icons.clear),
-                                  onPressed: () {
-                                    textEditingController.clear();
-                                    setState(() {
-                                      _selectedProduct = null; 
-                                    });
-                                  },
-                                )
-                              : null,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderSide: const BorderSide(color: Colors.blue, width: 2),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                      );
-                    },
+                    displayStringForOption: (ProductModel option) =>
+                        option.productCode,
+                    fieldViewBuilder:
+                        (
+                          context,
+                          textEditingController,
+                          focusNode,
+                          onFieldSubmitted,
+                        ) {
+                          return TextField(
+                            controller: textEditingController,
+                            focusNode: focusNode,
+                            decoration: InputDecoration(
+                              hintText: 'พิมพ์รหัสสินค้า...',
+                              prefixIcon: const Icon(Icons.search),
+                              suffixIcon: textEditingController.text.isNotEmpty
+                                  ? IconButton(
+                                      icon: const Icon(Icons.clear),
+                                      onPressed: () {
+                                        textEditingController.clear();
+                                        setState(() {
+                                          _selectedProduct = null;
+                                        });
+                                      },
+                                    )
+                                  : null,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderSide: const BorderSide(
+                                  color: Colors.blue,
+                                  width: 2,
+                                ),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                          );
+                        },
                     onSelected: (ProductModel selection) {
                       setState(() {
-                        _selectedProduct = selection; 
+                        _selectedProduct = selection;
                       });
                     },
                   ),
@@ -128,7 +147,9 @@ class _PrintingUIState extends State<PrintingUI> {
                   if (_selectedProduct != null) ...[
                     Card(
                       elevation: 4,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                       color: Colors.blue.shade50,
                       child: Padding(
                         padding: const EdgeInsets.all(16.0),
@@ -141,17 +162,32 @@ class _PrintingUIState extends State<PrintingUI> {
                                 SizedBox(width: 8),
                                 Text(
                                   'รายละเอียดชิ้นงาน',
-                                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.blue),
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.blue,
+                                  ),
                                 ),
                               ],
                             ),
                             const Divider(color: Colors.blue),
                             const SizedBox(height: 8),
-                            _buildInfoRow('Customer:', _selectedProduct!.customer),
-                            _buildInfoRow('Product Name:', _selectedProduct!.productName),
-                            _buildInfoRow('Number of colors:', '${_selectedProduct!.numberOfColors} สี'),
-                            // 👈 2. เปลี่ยนจุดดึงข้อมูลความยาวของบล็อกเป็น _selectedProduct!.molds.length แทน
-                            _buildInfoRow('จำนวนบล็อกทั้งหมดที่ต้องสแกน:', '${_selectedProduct!.molds.length} บล็อกพิมพ์'),
+                            _buildInfoRow(
+                              'Customer:',
+                              _selectedProduct!.customer,
+                            ),
+                            _buildInfoRow(
+                              'Product Name:',
+                              _selectedProduct!.productName,
+                            ),
+                            _buildInfoRow(
+                              'Number of colors:',
+                              '${_selectedProduct!.numberOfColors} สี',
+                            ),
+                            _buildInfoRow(
+                              'จำนวนบล็อกทั้งหมดที่ต้องสแกน:',
+                              '${_selectedProduct!.molds.length} บล็อกพิมพ์',
+                            ),
                           ],
                         ),
                       ),
@@ -172,12 +208,19 @@ class _PrintingUIState extends State<PrintingUI> {
                         icon: const Icon(Icons.qr_code_scanner),
                         label: const Text(
                           'Select to Scan',
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                         onPressed: () {
                           Navigator.of(context).push(
                             MaterialPageRoute(
-                              builder: (context) => PrintScanUI(product: _selectedProduct!),
+                              builder: (context) => PrintScanUI(
+                                product: _selectedProduct!,
+                                userId: widget.userId,
+                                userName: widget.userName,
+                              ),
                             ),
                           );
                         },
@@ -205,16 +248,24 @@ class _PrintingUIState extends State<PrintingUI> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6.0),
       child: Column(
-        crossAxisAlignment:  CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             label,
-            style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black54, fontSize: 13),
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+              color: Colors.black54,
+              fontSize: 13,
+            ),
           ),
           const SizedBox(height: 2),
           Text(
             value,
-            style: const TextStyle(fontSize: 15, color: Colors.black87, fontWeight: FontWeight.w500),
+            style: const TextStyle(
+              fontSize: 15,
+              color: Colors.black87,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ],
       ),
